@@ -114,6 +114,10 @@
     background:linear-gradient(135deg,#6a5acd,var(--neon-purple));
     box-shadow:0 0 20px rgba(177,74,255,.4);
   }
+  .btn.auto-btn{
+    background:linear-gradient(135deg,var(--neon-purple),var(--neon-magenta));
+    box-shadow:0 0 20px rgba(177,74,255,.4);
+  }
 
   .result{
     background:linear-gradient(160deg,rgba(26,11,46,.95),rgba(30,9,55,.95));
@@ -225,10 +229,11 @@
   }
   .q:hover::after, .q:focus::after{ opacity:1; }
 
+  /* ===== AFINADOR Y DIAGRAMA ===== */
   #tunerSection{ display:none; }
-  .tuner-display{ text-align:center; padding:20px 0 10px; }
+  .tuner-display{ text-align:center; padding:16px 0 8px; }
   .tuner-note{
-    font-size:4.5rem; font-weight:900; line-height:1;
+    font-size:4rem; font-weight:900; line-height:1;
     color:var(--neon-gold); text-shadow:0 0 30px rgba(255,210,63,.6);
     transition:color .2s;
   }
@@ -259,7 +264,9 @@
   }
   .tuner-freq{ font-size:.95rem; color:var(--muted); font-weight:700; }
   .tuner-target{
-    font-size:.85rem; color:var(--neon-cyan); margin-top:8px; font-weight:700;
+    font-size:.9rem; color:var(--neon-cyan); margin-top:10px; font-weight:800;
+    background:rgba(0,229,255,.1); padding:8px 12px; border-radius:12px;
+    display:inline-block;
   }
   .tuner-status{
     text-align:center; padding:8px; font-size:.85rem; color:var(--muted);
@@ -276,6 +283,46 @@
     background:rgba(0,255,179,.15); color:#c4ffe8;
   }
 
+  /* Diagrama del instrumento */
+  .diagram-container{
+    margin-top:16px; padding:16px; border-radius:18px;
+    background:rgba(10,3,20,.75); border:1px solid rgba(0,229,255,.25);
+    text-align:center;
+    overflow-x:auto;
+  }
+  .diagram-title{
+    font-size:.78rem; text-transform:uppercase; letter-spacing:1px;
+    color:var(--neon-cyan); margin-bottom:12px; font-weight:800;
+  }
+  .flute-svg{ display:block; margin:0 auto; max-width:100%; height:auto; }
+  .hole-circle{ transition: fill .25s, r .25s; cursor:pointer; }
+  .hole-circle.active{
+    fill: var(--neon-gold);
+    filter: drop-shadow(0 0 8px var(--neon-gold));
+  }
+  .hole-circle.base-active{
+    fill: var(--neon-turq);
+    filter: drop-shadow(0 0 8px var(--neon-turq));
+  }
+  .hole-label{
+    font-size:10px; font-weight:800; fill:#c9a8e0; text-anchor:middle;
+  }
+  .hole-label.active{ fill:#12061f; }
+  .diagram-legend{
+    margin-top:10px; font-size:.78rem; color:var(--muted);
+    display:flex; justify-content:center; gap:14px; flex-wrap:wrap;
+  }
+  .legend-item{ display:flex; align-items:center; gap:6px; }
+  .legend-dot{ width:12px; height:12px; border-radius:50%; display:inline-block; }
+
+  .manual-indicator{
+    margin-top:12px; padding:8px 12px; border-radius:12px;
+    background:rgba(177,74,255,.15); border:1px solid rgba(177,74,255,.4);
+    font-size:.82rem; color:#d4b8ff; font-weight:700;
+    display:none;
+  }
+  .manual-indicator.show{ display:block; }
+
   @media (max-width:480px){
     .card,.result{ padding:15px; }
     .pill{ padding:7px 12px; font-size:.78rem; }
@@ -289,7 +336,7 @@
 
   <header>
     <h1>🎵 Luthier App</h1>
-    <p>Flautas andinas & nativas · Medidas corregidas · Afinador clásico</p>
+    <p>Flautas andinas & nativas · Medidas corregidas · Afinador visual</p>
   </header>
 
   <div id="calcSection">
@@ -367,8 +414,9 @@
 
   <div id="tunerSection">
     <div class="card">
-      <h2 style="color:var(--neon-cyan); margin-top:0;">🎤 Afinador en vivo</h2>
+      <h2 style="color:var(--neon-cyan); margin-top:0;">🎤 Afinador visual</h2>
       <div class="tuner-status" id="tunerStatus">Presiona "Activar micrófono" y toca una nota</div>
+      
       <div class="tuner-display">
         <div class="tuner-note" id="tunerNote">—</div>
         <div class="tuner-needle-wrap">
@@ -381,11 +429,28 @@
         </div>
         <div class="tuner-cents" id="tunerCents">0 ¢</div>
         <div class="tuner-freq" id="tunerFreq">— Hz</div>
-        <div class="tuner-target" id="tunerTarget"></div>
+        <div class="tuner-target" id="tunerTarget">Toca el instrumento para comenzar</div>
       </div>
+
+      <!-- Diagrama visual del instrumento -->
+      <div class="diagram-container" id="diagramContainer">
+        <div class="diagram-title">📐 Guía visual de agujeros (toca uno para afinarlo)</div>
+        <div id="diagramSvgWrap"></div>
+        <div class="diagram-legend">
+          <div class="legend-item"><span class="legend-dot" style="background:var(--neon-gold)"></span> Agujero activo</div>
+          <div class="legend-item"><span class="legend-dot" style="background:var(--neon-turq)"></span> Tubo completo (nota base)</div>
+          <div class="legend-item"><span class="legend-dot" style="background:rgba(255,255,255,.2)"></span> Agujero tapado</div>
+        </div>
+        <div class="manual-indicator" id="manualIndicator">
+          🎯 Modo manual: afinando <span id="manualTargetName">—</span>
+        </div>
+      </div>
+
       <div class="tuner-suggestion" id="tunerSuggestion"></div>
+      
       <button class="btn tuner-btn" onclick="iniciarAfinador()">🎤 Activar micrófono</button>
       <button class="btn stop-btn" onclick="detenerAfinador()">⏹ Detener</button>
+      <button class="btn auto-btn" onclick="volverAuto()">🔄 Modo automático</button>
       <button class="btn back-btn" onclick="volverACalcular()">← Volver</button>
     </div>
   </div>
@@ -422,15 +487,14 @@ const MATERIAL = {
             nota:'Afina ANTES de barnizar: el barniz baja ~15 cents.' }
 };
 
-/* ============================================================
-   TABLA EMPÍRICA QUENA (calibrada con literatura)
-   Factores = posición/largo_total para cada agujero
-   Orden: agujero 1 (cercano al bisel, agudo) → agujero 6 (lejano, grave)
-   Agujero trasero (pulgar): va POR ENCIMA del agujero 1
-   Factor trasero = 0.47 (ligeramente menor que 0.49 del agujero 1)
-   ============================================================ */
 const FACTORES_QUENA = [0.49, 0.55, 0.62, 0.70, 0.78, 0.85];
-const FACTOR_TRASERO_QUENA = 0.47;  // POR ENCIMA del agujero 1 frontal
+const FACTOR_TRASERO_QUENA = 0.47;
+
+/* ============================================================
+   ESTADO DEL MODO MANUAL/AUTO DEL AFINADOR
+   ============================================================ */
+let modoManual = false;
+let targetManual = null;  // objeto target forzado
 
 /* ============================================================
    PILLS
@@ -490,7 +554,7 @@ function ajustarFrecuencia(fAbsoluta){
 }
 
 /* ============================================================
-   CÁLCULO DEL DIÁMETRO DE AGUJEROS (AUTOMÁTICO)
+   DIÁMETRO DE AGUJEROS
    ============================================================ */
 function calcularDiametroAgujeroBase(dInt_mm, inst){
   const factores = { quena:0.40, traversa:0.38, nativa:0.38, bansuri:0.44 };
@@ -498,7 +562,7 @@ function calcularDiametroAgujeroBase(dInt_mm, inst){
 }
 
 /* ============================================================
-   MODELO DE BENADE (traversa, nativa, bansuri)
+   MODELO DE BENADE
    ============================================================ */
 function calcularBenade(f, dInt, t, dAg, dEmb, v, cerradoEnPie){
   const r = dInt/2;
@@ -516,10 +580,7 @@ function calcularBenade(f, dInt, t, dAg, dEmb, v, cerradoEnPie){
 }
 
 /* ============================================================
-   MODELO QUENA — FÓRMULA EMPÍRICA CALIBRADA
-   pos = largo_total × factor
-   - Agujeros frontales 1-6: factores [0.49, 0.55, 0.62, 0.70, 0.78, 0.85]
-   - Agujero trasero (pulgar): factor 0.47 (POR ENCIMA del agujero 1)
+   MODELO QUENA — EMPÍRICO
    ============================================================ */
 function calcularQuena(idx, largo_mm){
   if(idx === 6) return largo_mm * FACTOR_TRASERO_QUENA;
@@ -561,7 +622,6 @@ function calcular(){
   html += `<div class="info-row"><span class="k">Tubo</span><span class="v">Ø${fmt(dExt_mm)} / Ø${fmt(dInt_mm)} · pared ${fmt(t)} · largo ${fmt(largo_mm)}</span></div>`;
   html += `<div class="info-row"><span class="k"><span class="q" data-tip="Diámetro de los agujeros que se calcula automáticamente según el diámetro interior del tubo.">?</span> Ø agujeros base</span><span class="v">${fmt(dAgBase)}</span></div>`;
 
-  /* Validaciones de quena */
   if(inst==='quena'){
     if(largo_mm < 350 || largo_mm > 390){
       html += `<div class="warn-box"><span class="q" data-tip="Largo recomendado de quena en Sol según literatura: 350-390 mm (35-39 cm).">?</span> Largo recomendado: 35–39 cm. Actual: ${fmt(largo_mm)}</div>`;
@@ -637,7 +697,6 @@ function calcular(){
     }
   }
 
-  // Construir filas: los 6 frontales + el trasero insertado en la posición correcta
   const filas = [];
   for(let i=0;i<numFrontales;i++){
     const semi = ESCALA_MAYOR[i];
@@ -652,8 +711,6 @@ function calcular(){
     const f = fFund * Math.pow(2, semi/12);
     const dAg = dAgBase * 0.9;
     const pos_mm = calcPos(f, dAg, 6);
-    // Insertar el trasero entre el 1 y el 2 (índice 1)
-    // Solo si es quena (en traversa/bansuri el trasero va al final)
     const insertPos = (inst==='quena') ? 0 : filas.length;
     filas.splice(insertPos, 0, { idx:6, etiqueta:'7 trasero', hz:f, pos:pos_mm, dAg:dAg });
   }
@@ -666,7 +723,6 @@ function calcular(){
       <td>${fmt(fila.dAg)}</td>
     </tr>`;
   });
-
   html += `</tbody></table>`;
 
   html += `<div class="info-row"><span class="k"><span class="q" data-tip="Quena: fórmula empírica calibrada con literatura. Traversa/Nativa/Bansuri: modelo de Benade.">?</span> Modelo acústico</span><span class="v">${inst==='quena' ? 'Quena (empírico)' : 'Benade'}</span></div>`;
@@ -692,11 +748,25 @@ function calcular(){
   box.classList.add('show');
   box.scrollIntoView({behavior:'smooth', block:'start'});
 
-  window.__params = { inst, dInt_mm, t, dAgBase, dEmb, v, largo_mm, fFund };
-  window.__targetHz = Array.from(document.querySelectorAll('.hz-input')).map((i, idx) => ({
-    hz: +i.value,
-    idx: idx + 1
+  window.__params = { inst, dInt_mm, t, dAgBase, dEmb, v, largo_mm, fFund, dExt_mm };
+  window.__notaBase = notaBase;
+  window.__targets = filas.map((fila, i) => ({
+    idx: fila.idx,
+    etiqueta: fila.etiqueta,
+    hz: fila.hz,
+    pos: fila.pos,
+    dAg: fila.dAg,
+    orden: i + 1
   }));
+  window.__targets.unshift({
+    idx: -1,
+    etiqueta: 'Base (tubo completo)',
+    hz: fFund,
+    pos: 0,
+    dAg: 0,
+    orden: 0,
+    isBase: true
+  });
 }
 
 function recalcularFila(input){
@@ -713,10 +783,156 @@ function recalcularFila(input){
     pos_mm = calcularBenade(f, dInt_mm, t, dAg, dEmb, v, inst==='nativa');
   }
   fila.querySelector('.pos').textContent = fmt(pos_mm);
+  if(window.__targets){
+    const idx = +fila.dataset.idx;
+    const tObj = window.__targets.find(x => x.idx === idx && !x.isBase);
+    if(tObj){
+      tObj.hz = f;
+      tObj.pos = pos_mm;
+    }
+  }
 }
 
 function row(k,v){
   return `<div class="info-row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+}
+
+/* ============================================================
+   DIAGRAMA SVG DEL INSTRUMENTO
+   ============================================================ */
+function dibujarDiagrama(){
+  const wrap = document.getElementById('diagramSvgWrap');
+  if(!wrap || !window.__params) return;
+
+  const { inst, largo_mm, dInt_mm, dExt_mm } = window.__params;
+  const targets = window.__targets || [];
+
+  const W = 700, H = 170;
+  const marginX = 40;
+  const bodyLen = W - 2*marginX;
+  const tubeH = 34;
+  const centerY = H/2;
+  const scale = bodyLen / largo_mm;
+
+  const xInicio = marginX;
+  const xFin = marginX + bodyLen;
+
+  let svg = `<svg class="flute-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+  svg += `<rect x="${xInicio}" y="${centerY - tubeH/2}" width="${bodyLen}" height="${tubeH}"
+          rx="10" fill="rgba(177,74,255,.15)" stroke="rgba(0,229,255,.6)" stroke-width="1.5"/>`;
+  svg += `<line x1="${xInicio}" y1="${centerY}" x2="${xFin}" y2="${centerY}"
+          stroke="rgba(0,229,255,.25)" stroke-width="1" stroke-dasharray="4 4"/>`;
+
+  svg += `<text x="${xInicio}" y="${centerY - tubeH/2 - 8}" class="hole-label" style="fill:#00e5ff;font-size:9px;">Bisel / Boquilla</text>`;
+  svg += `<text x="${xFin}" y="${centerY - tubeH/2 - 8}" class="hole-label" style="fill:#00e5ff;font-size:9px;text-anchor:end;">Extremo inferior</text>`;
+
+  if(inst === 'quena'){
+    const biselX = xInicio + (largo_mm * 0.05) * scale;
+    svg += `<rect x="${biselX - 4}" y="${centerY - tubeH/2 - 4}" width="8" height="8"
+            fill="var(--neon-orange)" rx="2" opacity="0.9"/>`;
+  }
+
+  targets.filter(t => !t.isBase).forEach(t => {
+    const x = xInicio + t.pos * scale;
+    const r = Math.max(4, (t.dAg/2) * scale);
+    const isTrasero = t.idx === 6;
+    if(isTrasero){
+      svg += `<circle cx="${x}" cy="${centerY}" r="${r}"
+              fill="rgba(255,255,255,.15)" stroke="var(--neon-magenta)" stroke-width="1.5" stroke-dasharray="3 2"
+              class="hole-circle" data-idx="${t.idx}" onclick="seleccionarManual(${t.idx})" style="cursor:pointer"/>`;
+      svg += `<text x="${x}" y="${centerY - tubeH/2 - 16}" class="hole-label" style="fill:#ff2e88;font-size:9px;">7 (atrás)</text>`;
+    } else {
+      svg += `<circle cx="${x}" cy="${centerY}" r="${r}"
+              fill="rgba(255,255,255,.15)" stroke="var(--neon-gold)" stroke-width="1.5"
+              class="hole-circle" data-idx="${t.idx}" onclick="seleccionarManual(${t.idx})" style="cursor:pointer"/>`;
+      svg += `<text x="${x}" y="${centerY - tubeH/2 - 16}" class="hole-label" style="font-size:9px;">${t.etiqueta}</text>`;
+      svg += `<text x="${x}" y="${centerY + tubeH/2 + 14}" class="hole-label" style="font-size:8px;fill:#00e5ff;">${fmt(t.pos)}</text>`;
+    }
+  });
+
+  svg += `<circle cx="${xInicio + 4}" cy="${centerY}" r="5"
+          fill="rgba(0,255,179,.35)" stroke="var(--neon-turq)" stroke-width="1.5"
+          class="hole-circle" data-idx="-1" onclick="seleccionarManual(-1)" style="cursor:pointer"/>`;
+  svg += `<text x="${xInicio + 4}" y="${centerY + tubeH/2 + 14}" class="hole-label" style="font-size:8px;fill:#00ffb3;">Base</text>`;
+
+  svg += `</svg>`;
+  wrap.innerHTML = svg;
+
+  // Reaplicar resaltado si hay selección manual activa
+  if(modoManual && targetManual){
+    highlightHole(targetManual.idx);
+  }
+}
+
+function highlightHole(idx){
+  document.querySelectorAll('.hole-circle').forEach(c => {
+    c.classList.remove('active');
+    c.classList.remove('base-active');
+    c.setAttribute('stroke-width', '1.5');
+    if(c.dataset.idx === '-1'){
+      c.setAttribute('fill','rgba(0,255,179,.35)');
+      c.setAttribute('stroke','var(--neon-turq)');
+    } else if(c.dataset.idx === '6'){
+      c.setAttribute('fill','rgba(255,255,255,.15)');
+      c.setAttribute('stroke','var(--neon-magenta)');
+    } else {
+      c.setAttribute('fill','rgba(255,255,255,.15)');
+      c.setAttribute('stroke','var(--neon-gold)');
+    }
+  });
+
+  if(idx === null || idx === undefined) return;
+
+  const el = document.querySelector(`.hole-circle[data-idx="${idx}"]`);
+  if(el){
+    if(idx === -1){
+      el.classList.add('base-active');
+      el.setAttribute('fill','var(--neon-turq)');
+      el.setAttribute('stroke','#fff');
+    } else {
+      el.classList.add('active');
+      el.setAttribute('fill','var(--neon-gold)');
+      el.setAttribute('stroke','#fff');
+    }
+    el.setAttribute('stroke-width','2.5');
+  }
+}
+
+/* ============================================================
+   SELECCIÓN MANUAL DE OBJETIVO
+   ============================================================ */
+function seleccionarManual(idx){
+  if(!window.__targets) return;
+  const t = window.__targets.find(x => x.idx === idx);
+  if(!t) return;
+
+  modoManual = true;
+  targetManual = t;
+  highlightHole(idx);
+
+  const nombre = t.isBase ? 'Tono base (tubo completo)' : `Agujero ${t.etiqueta}`;
+  document.getElementById('manualIndicator').classList.add('show');
+  document.getElementById('manualTargetName').textContent = `${nombre} · ${t.hz.toFixed(1)} Hz`;
+  document.getElementById('tunerTarget').textContent = `🎯 Modo manual: ${nombre} · ${t.hz.toFixed(1)} Hz`;
+
+  // Si ya hay frecuencia detectada, recalcular sugerencia
+  if(window.__lastFreq){
+    mostrarSugerencia(window.__lastFreq, t);
+  } else {
+    const el = document.getElementById('tunerSuggestion');
+    el.textContent = `Toca la nota para afinar ${nombre} (${t.hz.toFixed(1)} Hz)`;
+    el.className = 'tuner-suggestion';
+  }
+}
+
+function volverAuto(){
+  modoManual = false;
+  targetManual = null;
+  document.getElementById('manualIndicator').classList.remove('show');
+  document.getElementById('tunerTarget').textContent = 'Toca el instrumento para comenzar';
+  document.getElementById('tunerSuggestion').textContent = '';
+  document.getElementById('tunerSuggestion').className = 'tuner-suggestion';
+  highlightHole(null);
 }
 
 /* ============================================================
@@ -730,7 +946,11 @@ let tunerRunning = false;
 function irAlAfinador(){
   document.getElementById('calcSection').style.display = 'none';
   document.getElementById('tunerSection').style.display = 'block';
-  document.getElementById('tunerTarget').textContent = '';
+  document.getElementById('tunerTarget').textContent = 'Toca el instrumento para comenzar';
+  modoManual = false;
+  targetManual = null;
+  document.getElementById('manualIndicator').classList.remove('show');
+  dibujarDiagrama();
   window.scrollTo({top:0, behavior:'smooth'});
 }
 
@@ -768,6 +988,10 @@ function detenerAfinador(){
   document.getElementById('tunerFreq').textContent = '— Hz';
   document.getElementById('tunerSuggestion').textContent = '';
   document.getElementById('tunerSuggestion').className = 'tuner-suggestion';
+  if(!modoManual){
+    document.getElementById('tunerTarget').textContent = 'Toca el instrumento para comenzar';
+    highlightHole(null);
+  }
 }
 
 function detectarLoop(){
@@ -779,6 +1003,7 @@ function detectarLoop(){
 
   const freq = detectarFrecuencia(buffer, audioCtx.sampleRate);
   if(freq && freq > 60 && freq < 2000){
+    window.__lastFreq = freq;
     const nota = frecuenciaANota(freq);
     const cents = 1200 * Math.log2(freq / nota.freq);
 
@@ -798,22 +1023,34 @@ function detectarLoop(){
       needle.style.background = Math.abs(cents) < 5 ? 'var(--neon-turq)' : 'var(--neon-gold)';
     }
 
+    // Si está en modo manual, usar el target manual
+    if(modoManual && targetManual){
+      mostrarSugerencia(freq, targetManual);
+      highlightHole(targetManual.idx);
+      return;
+    }
+
+    // Modo automático: buscar el objetivo más cercano
     let target = null;
-    if(window.__targetHz && window.__targetHz.length){
+    if(window.__targets && window.__targets.length){
       let minDiff = Infinity;
-      window.__targetHz.forEach(t => {
+      window.__targets.forEach(t => {
         const diff = Math.abs(t.hz - freq);
         if(diff < minDiff){ minDiff = diff; target = t; }
       });
-      if(target && minDiff > 50) target = null;
+      if(target && minDiff > 60) target = null;
     }
 
     if(target){
-      document.getElementById('tunerTarget').textContent =
-        `🎯 Objetivo: agujero #${target.idx} · ${target.hz.toFixed(1)} Hz`;
+      const etiqueta = target.isBase 
+        ? '🎵 Tono base (tubo completo, todos los agujeros cerrados)' 
+        : `🎯 Agujero ${target.etiqueta} · ${target.hz.toFixed(1)} Hz`;
+      document.getElementById('tunerTarget').textContent = etiqueta;
+      highlightHole(target.idx);
       mostrarSugerencia(freq, target);
     } else {
-      document.getElementById('tunerTarget').textContent = '';
+      document.getElementById('tunerTarget').textContent = 'Acerca una nota al rango del instrumento';
+      highlightHole(null);
       document.getElementById('tunerSuggestion').textContent = '';
       document.getElementById('tunerSuggestion').className = 'tuner-suggestion';
     }
@@ -824,19 +1061,20 @@ function mostrarSugerencia(freq, target){
   const el = document.getElementById('tunerSuggestion');
   const centsDiff = 1200 * Math.log2(freq / target.hz);
   let msg = '', cls = 'tuner-suggestion';
+  const nombre = target.isBase ? 'Tono base' : `Agujero ${target.etiqueta}`;
 
   if(Math.abs(centsDiff) < 5){
-    msg = `✅ Agujero #${target.idx}: afinado (${centsDiff>0?'+':''}${centsDiff.toFixed(0)} ¢). No necesitas ajustar.`;
+    msg = `✅ ${nombre}: afinado (${centsDiff>0?'+':''}${centsDiff.toFixed(0)} ¢). No necesitas ajustar.`;
     cls += ' ok';
   } else if(centsDiff > 5 && centsDiff <= 30){
-    msg = `🔧 Agujero #${target.idx}: demasiado ALTO (+${centsDiff.toFixed(0)} ¢). Agranda ligeramente el agujero o lima un poco.`;
+    msg = `🔧 ${nombre}: demasiado ALTO (+${centsDiff.toFixed(0)} ¢). Agranda ligeramente el agujero o lima un poco.`;
   } else if(centsDiff > 30){
-    msg = `⚠️ Agujero #${target.idx}: demasiado ALTO (+${centsDiff.toFixed(0)} ¢). Agujero demasiado grande o posición incorrecta; verifica.`;
+    msg = `⚠️ ${nombre}: demasiado ALTO (+${centsDiff.toFixed(0)} ¢). Agujero demasiado grande o posición incorrecta; verifica.`;
     cls += ' warn';
   } else if(centsDiff < -5 && centsDiff >= -30){
-    msg = `🔧 Agujero #${target.idx}: demasiado BAJO (${centsDiff.toFixed(0)} ¢). No agrandes; verifica que la digitación esté completamente cerrada.`;
+    msg = `🔧 ${nombre}: demasiado BAJO (${centsDiff.toFixed(0)} ¢). No agrandes; verifica que la digitación esté completamente cerrada.`;
   } else {
-    msg = `⚠️ Agujero #${target.idx}: demasiado BAJO (${centsDiff.toFixed(0)} ¢). Posición incorrecta o agujero demasiado pequeño; verifica.`;
+    msg = `⚠️ ${nombre}: demasiado BAJO (${centsDiff.toFixed(0)} ¢). Posición incorrecta o agujero demasiado pequeño; verifica.`;
     cls += ' warn';
   }
   el.textContent = msg;
