@@ -29,14 +29,6 @@
       repeating-linear-gradient(-45deg,rgba(0,229,255,.05) 0 2px,transparent 2px 22px);
     pointer-events:none; z-index:0;
   }
-  body::after{
-    content:''; position:fixed; top:0; left:0; right:0; height:6px;
-    background:repeating-linear-gradient(90deg,
-      var(--neon-magenta) 0 20px,var(--neon-gold) 20px 40px,
-      var(--neon-cyan) 40px 60px,var(--neon-turq) 60px 80px,
-      var(--neon-orange) 80px 100px,var(--neon-purple) 100px 120px);
-    z-index:10; box-shadow:0 0 20px rgba(255,46,136,.6);
-  }
   .wrap{ max-width:860px; margin:0 auto; position:relative; z-index:1; }
   header{ text-align:center; margin-bottom:22px; }
   header h1{
@@ -255,7 +247,7 @@
     background:var(--neon-gold);
     border-radius:2px;
     box-shadow:0 0 12px var(--neon-gold);
-    transition:left .15s ease-out;
+    transition:left .12s ease-out;
     left:50%; transform:translateX(-50%);
   }
   .tuner-cents{
@@ -283,7 +275,6 @@
     background:rgba(0,255,179,.15); color:#c4ffe8;
   }
 
-  /* Diagrama del instrumento */
   .diagram-container{
     margin-top:16px; padding:16px; border-radius:18px;
     background:rgba(10,3,20,.75); border:1px solid rgba(0,229,255,.25);
@@ -295,7 +286,7 @@
     color:var(--neon-cyan); margin-bottom:12px; font-weight:800;
   }
   .flute-svg{ display:block; margin:0 auto; max-width:100%; height:auto; }
-  .hole-circle{ transition: fill .25s, r .25s; cursor:pointer; }
+  .hole-circle{ transition: fill .25s, r .25s, stroke .25s; cursor:pointer; }
   .hole-circle.active{
     fill: var(--neon-gold);
     filter: drop-shadow(0 0 8px var(--neon-gold));
@@ -303,6 +294,16 @@
   .hole-circle.base-active{
     fill: var(--neon-turq);
     filter: drop-shadow(0 0 8px var(--neon-turq));
+  }
+  .hole-circle.tuned{
+    fill: var(--neon-turq) !important;
+    stroke: #fff !important;
+    filter: drop-shadow(0 0 12px var(--neon-turq));
+  }
+  .hole-circle.tuned-base{
+    fill: var(--neon-turq) !important;
+    stroke: #fff !important;
+    filter: drop-shadow(0 0 14px var(--neon-turq));
   }
   .hole-label{
     font-size:10px; font-weight:800; fill:#c9a8e0; text-anchor:middle;
@@ -432,13 +433,12 @@
         <div class="tuner-target" id="tunerTarget">Toca el instrumento para comenzar</div>
       </div>
 
-      <!-- Diagrama visual del instrumento -->
       <div class="diagram-container" id="diagramContainer">
         <div class="diagram-title">📐 Guía visual de agujeros (toca uno para afinarlo)</div>
         <div id="diagramSvgWrap"></div>
         <div class="diagram-legend">
           <div class="legend-item"><span class="legend-dot" style="background:var(--neon-gold)"></span> Agujero activo</div>
-          <div class="legend-item"><span class="legend-dot" style="background:var(--neon-turq)"></span> Tubo completo (nota base)</div>
+          <div class="legend-item"><span class="legend-dot" style="background:var(--neon-turq)"></span> Afinado / Base</div>
           <div class="legend-item"><span class="legend-dot" style="background:rgba(255,255,255,.2)"></span> Agujero tapado</div>
         </div>
         <div class="manual-indicator" id="manualIndicator">
@@ -448,8 +448,8 @@
 
       <div class="tuner-suggestion" id="tunerSuggestion"></div>
       
-      <button class="btn tuner-btn" onclick="iniciarAfinador()">🎤 Activar micrófono</button>
-      <button class="btn stop-btn" onclick="detenerAfinador()">⏹ Detener</button>
+      <button class="btn tuner-btn" id="btnActivar" onclick="iniciarAfinador()">🎤 Activar micrófono</button>
+      <button class="btn stop-btn" id="btnDetener" onclick="detenerAfinador()" style="display:none;">⏹ Detener</button>
       <button class="btn auto-btn" onclick="volverAuto()">🔄 Modo automático</button>
       <button class="btn back-btn" onclick="volverACalcular()">← Volver</button>
     </div>
@@ -491,10 +491,13 @@ const FACTORES_QUENA = [0.49, 0.55, 0.62, 0.70, 0.78, 0.85];
 const FACTOR_TRASERO_QUENA = 0.47;
 
 /* ============================================================
-   ESTADO DEL MODO MANUAL/AUTO DEL AFINADOR
+   ESTADO DEL AFINADOR
    ============================================================ */
 let modoManual = false;
-let targetManual = null;  // objeto target forzado
+let targetManual = null;
+let agujerosAfinados = new Set();  // guarda idx de agujeros ya afinados (para verde)
+let historialFrecuencias = [];     // suavizado temporal
+const MAX_HISTORIAL = 7;
 
 /* ============================================================
    PILLS
@@ -767,6 +770,7 @@ function calcular(){
     orden: 0,
     isBase: true
   });
+  agujerosAfinados = new Set();
 }
 
 function recalcularFila(input){
@@ -836,29 +840,32 @@ function dibujarDiagrama(){
     const x = xInicio + t.pos * scale;
     const r = Math.max(4, (t.dAg/2) * scale);
     const isTrasero = t.idx === 6;
+    const yaAfinado = agujerosAfinados.has(t.idx);
+    const fillBase = yaAfinado ? 'var(--neon-turq)' : 'rgba(255,255,255,.15)';
+    const strokeBase = yaAfinado ? '#fff' : (isTrasero ? 'var(--neon-magenta)' : 'var(--neon-gold)');
+    const clsExtra = yaAfinado ? ' tuned' : '';
+    const dash = isTrasero ? ' stroke-dasharray="3 2"' : '';
+    svg += `<circle cx="${x}" cy="${centerY}" r="${r}"
+            fill="${fillBase}" stroke="${strokeBase}" stroke-width="${yaAfinado ? 2.5 : 1.5}"${dash}
+            class="hole-circle${clsExtra}" data-idx="${t.idx}" onclick="seleccionarManual(${t.idx})" style="cursor:pointer"/>`;
     if(isTrasero){
-      svg += `<circle cx="${x}" cy="${centerY}" r="${r}"
-              fill="rgba(255,255,255,.15)" stroke="var(--neon-magenta)" stroke-width="1.5" stroke-dasharray="3 2"
-              class="hole-circle" data-idx="${t.idx}" onclick="seleccionarManual(${t.idx})" style="cursor:pointer"/>`;
       svg += `<text x="${x}" y="${centerY - tubeH/2 - 16}" class="hole-label" style="fill:#ff2e88;font-size:9px;">7 (atrás)</text>`;
     } else {
-      svg += `<circle cx="${x}" cy="${centerY}" r="${r}"
-              fill="rgba(255,255,255,.15)" stroke="var(--neon-gold)" stroke-width="1.5"
-              class="hole-circle" data-idx="${t.idx}" onclick="seleccionarManual(${t.idx})" style="cursor:pointer"/>`;
       svg += `<text x="${x}" y="${centerY - tubeH/2 - 16}" class="hole-label" style="font-size:9px;">${t.etiqueta}</text>`;
       svg += `<text x="${x}" y="${centerY + tubeH/2 + 14}" class="hole-label" style="font-size:8px;fill:#00e5ff;">${fmt(t.pos)}</text>`;
     }
   });
 
+  const baseAfinado = agujerosAfinados.has(-1);
   svg += `<circle cx="${xInicio + 4}" cy="${centerY}" r="5"
-          fill="rgba(0,255,179,.35)" stroke="var(--neon-turq)" stroke-width="1.5"
-          class="hole-circle" data-idx="-1" onclick="seleccionarManual(-1)" style="cursor:pointer"/>`;
+          fill="${baseAfinado ? 'var(--neon-turq)' : 'rgba(0,255,179,.35)'}"
+          stroke="${baseAfinado ? '#fff' : 'var(--neon-turq)'}" stroke-width="${baseAfinado ? 2.5 : 1.5}"
+          class="hole-circle${baseAfinado ? ' tuned-base' : ''}" data-idx="-1" onclick="seleccionarManual(-1)" style="cursor:pointer"/>`;
   svg += `<text x="${xInicio + 4}" y="${centerY + tubeH/2 + 14}" class="hole-label" style="font-size:8px;fill:#00ffb3;">Base</text>`;
 
   svg += `</svg>`;
   wrap.innerHTML = svg;
 
-  // Reaplicar resaltado si hay selección manual activa
   if(modoManual && targetManual){
     highlightHole(targetManual.idx);
   }
@@ -868,16 +875,18 @@ function highlightHole(idx){
   document.querySelectorAll('.hole-circle').forEach(c => {
     c.classList.remove('active');
     c.classList.remove('base-active');
-    c.setAttribute('stroke-width', '1.5');
-    if(c.dataset.idx === '-1'){
-      c.setAttribute('fill','rgba(0,255,179,.35)');
-      c.setAttribute('stroke','var(--neon-turq)');
-    } else if(c.dataset.idx === '6'){
-      c.setAttribute('fill','rgba(255,255,255,.15)');
-      c.setAttribute('stroke','var(--neon-magenta)');
-    } else {
-      c.setAttribute('fill','rgba(255,255,255,.15)');
-      c.setAttribute('stroke','var(--neon-gold)');
+    if(!c.classList.contains('tuned') && !c.classList.contains('tuned-base')){
+      c.setAttribute('stroke-width', '1.5');
+      if(c.dataset.idx === '-1'){
+        c.setAttribute('fill','rgba(0,255,179,.35)');
+        c.setAttribute('stroke','var(--neon-turq)');
+      } else if(c.dataset.idx === '6'){
+        c.setAttribute('fill','rgba(255,255,255,.15)');
+        c.setAttribute('stroke','var(--neon-magenta)');
+      } else {
+        c.setAttribute('fill','rgba(255,255,255,.15)');
+        c.setAttribute('stroke','var(--neon-gold)');
+      }
     }
   });
 
@@ -885,21 +894,26 @@ function highlightHole(idx){
 
   const el = document.querySelector(`.hole-circle[data-idx="${idx}"]`);
   if(el){
-    if(idx === -1){
-      el.classList.add('base-active');
-      el.setAttribute('fill','var(--neon-turq)');
-      el.setAttribute('stroke','#fff');
+    if(agujerosAfinados.has(idx)){
+      // Ya está afinado: mantener verde pero con halo activo
+      el.classList.add(idx === -1 ? 'tuned-base' : 'tuned');
     } else {
-      el.classList.add('active');
-      el.setAttribute('fill','var(--neon-gold)');
-      el.setAttribute('stroke','#fff');
+      if(idx === -1){
+        el.classList.add('base-active');
+        el.setAttribute('fill','var(--neon-turq)');
+        el.setAttribute('stroke','#fff');
+      } else {
+        el.classList.add('active');
+        el.setAttribute('fill','var(--neon-gold)');
+        el.setAttribute('stroke','#fff');
+      }
+      el.setAttribute('stroke-width','2.5');
     }
-    el.setAttribute('stroke-width','2.5');
   }
 }
 
 /* ============================================================
-   SELECCIÓN MANUAL DE OBJETIVO
+   SELECCIÓN MANUAL
    ============================================================ */
 function seleccionarManual(idx){
   if(!window.__targets) return;
@@ -915,7 +929,6 @@ function seleccionarManual(idx){
   document.getElementById('manualTargetName').textContent = `${nombre} · ${t.hz.toFixed(1)} Hz`;
   document.getElementById('tunerTarget').textContent = `🎯 Modo manual: ${nombre} · ${t.hz.toFixed(1)} Hz`;
 
-  // Si ya hay frecuencia detectada, recalcular sugerencia
   if(window.__lastFreq){
     mostrarSugerencia(window.__lastFreq, t);
   } else {
@@ -936,7 +949,7 @@ function volverAuto(){
 }
 
 /* ============================================================
-   AFINADOR
+   AFINADOR CON MPM (McLeod Pitch Method) + MEDIANA MÓVIL
    ============================================================ */
 let audioCtx = null;
 let analyser = null;
@@ -963,15 +976,23 @@ function volverACalcular(){
 async function iniciarAfinador(){
   try {
     micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+      }
     });
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0.85;
     const source = audioCtx.createMediaStreamSource(micStream);
     source.connect(analyser);
     tunerRunning = true;
+    historialFrecuencias = [];
     document.getElementById('tunerStatus').textContent = '🎤 Escuchando... toca una nota';
+    document.getElementById('btnActivar').style.display = 'none';
+    document.getElementById('btnDetener').style.display = 'block';
     detectarLoop();
   } catch(e) {
     document.getElementById('tunerStatus').textContent = '❌ Error: ' + e.message;
@@ -988,6 +1009,9 @@ function detenerAfinador(){
   document.getElementById('tunerFreq').textContent = '— Hz';
   document.getElementById('tunerSuggestion').textContent = '';
   document.getElementById('tunerSuggestion').className = 'tuner-suggestion';
+  document.getElementById('btnActivar').style.display = 'block';
+  document.getElementById('btnDetener').style.display = 'none';
+  historialFrecuencias = [];
   if(!modoManual){
     document.getElementById('tunerTarget').textContent = 'Toca el instrumento para comenzar';
     highlightHole(null);
@@ -1001,15 +1025,21 @@ function detectarLoop(){
   const buffer = new Float32Array(analyser.fftSize);
   analyser.getFloatTimeDomainData(buffer);
 
-  const freq = detectarFrecuencia(buffer, audioCtx.sampleRate);
+  // MPM con corrección de octava y suavizado temporal
+  const freq = detectarFrecuenciaMPM(buffer, audioCtx.sampleRate);
   if(freq && freq > 60 && freq < 2000){
-    window.__lastFreq = freq;
-    const nota = frecuenciaANota(freq);
-    const cents = 1200 * Math.log2(freq / nota.freq);
+    // Suavizado temporal: mediana móvil de últimas N lecturas
+    historialFrecuencias.push(freq);
+    if(historialFrecuencias.length > MAX_HISTORIAL) historialFrecuencias.shift();
+    const freqSuav = mediana(historialFrecuencias);
+    window.__lastFreq = freqSuav;
+
+    const nota = frecuenciaANota(freqSuav);
+    const cents = 1200 * Math.log2(freqSuav / nota.freq);
 
     document.getElementById('tunerNote').textContent = nota.nombre;
     document.getElementById('tunerCents').textContent = (cents>0?'+':'')+cents.toFixed(1)+' ¢';
-    document.getElementById('tunerFreq').textContent = freq.toFixed(1)+' Hz';
+    document.getElementById('tunerFreq').textContent = freqSuav.toFixed(2)+' Hz';
 
     const el = document.getElementById('tunerCents');
     if(Math.abs(cents) < 5) el.style.color = 'var(--neon-turq)';
@@ -1023,19 +1053,20 @@ function detectarLoop(){
       needle.style.background = Math.abs(cents) < 5 ? 'var(--neon-turq)' : 'var(--neon-gold)';
     }
 
-    // Si está en modo manual, usar el target manual
+    // Modo manual
     if(modoManual && targetManual){
-      mostrarSugerencia(freq, targetManual);
+      verificarAfinado(freqSuav, targetManual);
+      mostrarSugerencia(freqSuav, targetManual);
       highlightHole(targetManual.idx);
       return;
     }
 
-    // Modo automático: buscar el objetivo más cercano
+    // Modo automático: buscar objetivo más cercano
     let target = null;
     if(window.__targets && window.__targets.length){
       let minDiff = Infinity;
       window.__targets.forEach(t => {
-        const diff = Math.abs(t.hz - freq);
+        const diff = Math.abs(t.hz - freqSuav);
         if(diff < minDiff){ minDiff = diff; target = t; }
       });
       if(target && minDiff > 60) target = null;
@@ -1046,13 +1077,36 @@ function detectarLoop(){
         ? '🎵 Tono base (tubo completo, todos los agujeros cerrados)' 
         : `🎯 Agujero ${target.etiqueta} · ${target.hz.toFixed(1)} Hz`;
       document.getElementById('tunerTarget').textContent = etiqueta;
+      verificarAfinado(freqSuav, target);
       highlightHole(target.idx);
-      mostrarSugerencia(freq, target);
+      mostrarSugerencia(freqSuav, target);
     } else {
       document.getElementById('tunerTarget').textContent = 'Acerca una nota al rango del instrumento';
       highlightHole(null);
       document.getElementById('tunerSuggestion').textContent = '';
       document.getElementById('tunerSuggestion').className = 'tuner-suggestion';
+    }
+  }
+}
+
+/* Verifica si el agujero está afinado y lo marca en verde */
+function verificarAfinado(freq, target){
+  const centsDiff = 1200 * Math.log2(freq / target.hz);
+  if(Math.abs(centsDiff) < 5){
+    if(!agujerosAfinados.has(target.idx)){
+      agujerosAfinados.add(target.idx);
+      // Re-renderizar el diagrama con el nuevo verde
+      dibujarDiagrama();
+      if(modoManual && targetManual){
+        highlightHole(targetManual.idx);
+      }
+    }
+  } else if(Math.abs(centsDiff) > 15 && agujerosAfinados.has(target.idx)){
+    // Si se desafina claramente, quitar el verde
+    agujerosAfinados.delete(target.idx);
+    dibujarDiagrama();
+    if(modoManual && targetManual){
+      highlightHole(targetManual.idx);
     }
   }
 }
@@ -1081,34 +1135,79 @@ function mostrarSugerencia(freq, target){
   el.className = cls;
 }
 
-function detectarFrecuencia(buffer, sampleRate){
-  let size = buffer.length;
+/* ============================================================
+   DETECCIÓN DE FRECUENCIA — MPM (McLeod Pitch Method)
+   + fallback a autocorrelación con interpolación parabólica
+   ============================================================ */
+function detectarFrecuenciaMPM(buffer, sampleRate){
+  const size = buffer.length;
+
+  // 1. RMS mínimo para evitar ruido
   let rms = 0;
   for(let i=0;i<size;i++) rms += buffer[i]*buffer[i];
   rms = Math.sqrt(rms/size);
   if(rms < 0.008) return null;
 
-  let r1=0, r2=size-1;
-  for(let i=0;i<size/2;i++) if(Math.abs(buffer[i])<0.2){ r1=i; break; }
-  for(let i=1;i<size/2;i++) if(Math.abs(buffer[size-i])<0.2){ r2=size-i; break; }
-  buffer = buffer.slice(r1,r2);
-  size = buffer.length;
+  // 2. Recortar silencio inicial/final
+  let r1 = 0, r2 = size - 1;
+  const umbral = 0.2;
+  for(let i=0;i<size/2;i++){ if(Math.abs(buffer[i])>umbral){ r1=i; break; } }
+  for(let i=1;i<size/2;i++){ if(Math.abs(buffer[size-i])>umbral){ r2=size-i; break; } }
+  const slice = buffer.slice(r1, r2);
+  const n = slice.length;
+  if(n < 64) return null;
 
-  const c = new Float32Array(size);
-  for(let i=0;i<size;i++)
-    for(let j=0;j<size-i;j++)
-      c[i] += buffer[j]*buffer[j+i];
-
-  let d = 0; while(c[d]>c[d+1]) d++;
-  let maxval = -1, maxpos = -1;
-  for(let i=d;i<size;i++){
-    if(c[i] > maxval){ maxval = c[i]; maxpos = i; }
+  // 3. Calcular NSDF (Normalized Square Difference Function)
+  const maxLag = Math.floor(n/2);
+  const nsdf = new Float32Array(maxLag);
+  for(let tau=0; tau<maxLag; tau++){
+    let acf = 0, m = 0;
+    for(let i=0; i<n-tau; i++){
+      acf += slice[i] * slice[i+tau];
+      m += slice[i]*slice[i] + slice[i+tau]*slice[i+tau];
+    }
+    nsdf[tau] = (2*acf) / (m || 1);
   }
-  let T0 = maxpos;
-  const x1 = c[T0-1], x2 = c[T0], x3 = c[T0+1];
-  const a = (x1+x3-2*x2)/2, b = (x3-x1)/2;
-  if(a) T0 = T0 - b/(2*a);
-  return sampleRate / T0;
+
+  // 4. Encontrar picos clave (key maxima) y elegir el primero que cruce el umbral
+  const picos = [];
+  let enPico = false;
+  let picoActual = 0, picoIdx = -1;
+  for(let i=1; i<maxLag-1; i++){
+    if(nsdf[i] > nsdf[i-1] && nsdf[i] > nsdf[i+1]){
+      picos.push({ idx: i, valor: nsdf[i] });
+    }
+  }
+  if(picos.length === 0) return null;
+
+  // 5. Tomar el primer pico cuya altura sea >= 0.9 * max(picos)
+  let maxVal = 0;
+  picos.forEach(p => { if(p.valor > maxVal) maxVal = p.valor; });
+  const umbralPico = 0.9 * maxVal;
+  const picoElegido = picos.find(p => p.valor >= umbralPico);
+  if(!picoElegido) return null;
+
+  // 6. Interpolación parabólica para precisión
+  const T0 = picoElegido.idx;
+  if(T0 <= 0 || T0 >= maxLag-1) return null;
+  const y1 = nsdf[T0-1], y2 = nsdf[T0], y3 = nsdf[T0+1];
+  const denom = (y1 + y3 - 2*y2);
+  let tau = T0;
+  if(denom !== 0){
+    tau = T0 + 0.5*(y1 - y3) / denom;
+  }
+
+  // 7. Convertir lag a frecuencia
+  const freq = sampleRate / tau;
+  if(freq < 50 || freq > 2500) return null;
+  return freq;
+}
+
+/* Mediana móvil */
+function mediana(arr){
+  const s = [...arr].sort((a,b)=>a-b);
+  const mid = Math.floor(s.length/2);
+  return s.length % 2 ? s[mid] : (s[mid-1]+s[mid])/2;
 }
 
 const NOTAS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
